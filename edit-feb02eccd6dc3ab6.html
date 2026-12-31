@@ -1,0 +1,59 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>商品管理 · 云端</title>
+<style>*{box-sizing:border-box}body{max-width:1000px;margin:5vh auto;padding:0 18px;background:#f4f7fc;color:#153354;font:15px/1.6 system-ui}header,article,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,article{justify-content:space-between}article,form,dialog{background:white;border:1px solid #dde6f2;border-radius:14px;padding:18px;margin:10px 0}form{max-width:460px;margin:20px auto}input,button{font:inherit;border-radius:8px;padding:9px 12px;border:1px solid #cbd9e9;background:white;color:inherit;max-width:100%}input{width:100%;margin:5px 0 12px}button{cursor:pointer}button.primary{background:#155acd;color:white}button:disabled{opacity:.5;cursor:default}article div{flex:1;min-width:190px;overflow-wrap:anywhere}small,a{color:#2961a3}#status{color:#924618}dialog{margin:auto;width:min(92vw,460px)}dialog::backdrop{background:#132c5266}[hidden]{display:none!important}</style>
+<header><h2>云端商品管理</h2><a href="./">查看趋势</a></header>
+<p id="status" role="status"></p>
+<form id="login"><h3>编辑人员登录</h3><label>密码<input type=password id="pw" autocomplete=current-password required></label><button class="primary">登录</button><p>使用共享编辑密码登录。</p></form>
+<section id="app" hidden><nav><button id="add" class="primary">添加商品</button><button id="trash">回收站</button><button id="reload">刷新</button><button id="change">查看 / 修改密码</button><button id="exit">退出登录</button></nav><p id="count"></p><input id="search" placeholder="搜索店铺、商品或分组"><main id="list"></main></section>
+<dialog id="edit"><form id="save"><label>店铺<input id="shop" required maxlength=200></label><label>商品名称<input id="title" required maxlength=500></label><label>小红书商品网址<input type=url id="url" maxlength=8192 required></label><label>分组（逗号分隔）<input id="tags"></label><p id="err"></p><button class="primary">保存</button> <button type=button id="cancel">取消</button></form></dialog>
+<dialog id="quota"><h3>云端免费额度已用完，继续修改需要收费</h3><button id="stop">停止修改</button> <button id="pay">继续修改</button></dialog>
+<script>
+const $=id=>document.getElementById(id),base='https://axstqiedsotbvvellxkz.supabase.co',apikey='sb_publishable_k4hUr44mgkYin2J4Z6VeyQ_j_LNL4lP';
+let token='',role='',rows=[],trash=false,current=null,allowed=false,busy=false;
+async function rpc(op,args={}){
+ const res=await fetch(base+'/rest/v1/rpc/xhs_shared',{method:'POST',headers:{apikey,'Content-Type':'application/json'},body:JSON.stringify({pwd:token,op,args}),cache:'no-store'});
+ if(!res.ok)throw Error('服务尚未开通或提交失败，请联系管理员');
+ const d=await res.json();
+ if('state' in d){
+ allowed=['warning','writable'].includes(d.state);
+ $('status').textContent=allowed?'云端编辑 · 尚未回传本机'+(d.state==='warning'?' · 额度预警':''):'额度未确认或已到上限，暂时只读';
+ if(d.state==='quota_exhausted'&&!$('quota').open)$('quota').showModal()
+ }
+ if(d.error)throw Error(d.error);return d
+}
+$('stop').onclick=()=>$('quota').close();
+$('pay').onclick=()=>alert('请联系管理员办理升级');
+$('change').onclick=async()=>{
+ const next=prompt('当前密码：'+token+'\n输入新密码，留空保持原密码。修改后请通知所有编辑人员。');
+ if(!next||!confirm('确认更改所有人的共享密码？'))return;
+ try{await rpc('password',{next});token=next;alert('密码已更改')}catch(e){alert(e.message)}
+};
+function render(){
+ $('add').disabled=!allowed||busy;
+ const q=$('search').value.toLowerCase(),items=rows.filter(x=>!!x.deleted_at===trash&&[x.shop,x.title,...x.tags].join(' ').toLowerCase().includes(q));
+ $('count').textContent=(trash?'回收站':'商品列表')+' · '+items.length+' 件';
+ $('list').replaceChildren();
+ for(const x of items){
+ const a=document.createElement('article'),d=document.createElement('div');a.append(d);
+ for(const [tag,text] of [['small',x.shop+' · '+x.tags.join(' / ')],['div',x.title]]){let n=document.createElement(tag);n.textContent=text;d.append(n)}
+ function button(label,fn){let b=document.createElement('button');b.textContent=label;b.disabled=!allowed||busy;b.onclick=fn;a.append(b)}
+ if(!trash)button('编辑',()=>edit(x));
+ button(trash?'恢复':'删除',()=>{if(confirm((trash?'恢复商品？':'移入回收站？')+x.title))write(x,{deleted_at:trash?null:new Date().toISOString()})});
+ $('list').append(a)
+ }}
+async function load(){rows=(await rpc('list')).rows;render()}
+$('login').onsubmit=async e=>{e.preventDefault();try{
+ token=$('pw').value;$('pw').value='';
+ await load();$('login').hidden=true;$('app').hidden=false
+}catch(e){token='';$('status').textContent=e.message}};
+function edit(x){current=x;for(const k of ['shop','title','url','tags'])$(k).value=x?.[k]??'';$('err').textContent='';$('edit').showModal()}
+async function write(x,data){
+ if(busy)return;busy=true;
+ try{
+ const op=!x?'add':('deleted_at' in data?(data.deleted_at?'trash':'restore'):'edit');
+ await rpc(op,{...data,id:x?.id,revision:x?.revision});
+ $('edit').close();await load()
+ }catch(e){($('edit').open?$('err'):$('status')).textContent=e.message}
+ finally{busy=false;render()}}
+$('save').onsubmit=e=>{e.preventDefault();let url=$('url').value.trim();if(!/^https:\/\/(?:xhslink\.com\/(?:m\/)?|(?:www\.)?xiaohongshu\.com\/goods-detail\/)[\w-]+\/?(?:[?#]\S*)?$/.test(url))return $('err').textContent='请输入小红书商品链接';write(current,{shop:$('shop').value.trim(),title:$('title').value.trim(),url,tags:$('tags').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean)})};
+$('add').onclick=()=>edit(null);$('cancel').onclick=()=>$('edit').close();$('exit').onclick=()=>location.reload();$('search').oninput=render;$('trash').onclick=()=>{trash=!trash;$('trash').textContent=trash?'返回列表':'回收站';render()};$('reload').onclick=()=>load().catch(e=>$('status').textContent=e.message)
+</script></html>
