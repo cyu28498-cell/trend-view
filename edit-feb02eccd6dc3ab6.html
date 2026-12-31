@@ -3,9 +3,10 @@
 <header><h2>云端商品管理</h2><a href="./">返回只读看板</a></header>
 <p id="status" role="status"></p>
 <form id="login"><h3>进入编辑模式</h3><label>密码<input type=password id="pw" autocomplete=current-password required></label><button class="primary">登录</button><p>使用共享编辑密码登录。</p></form>
-<section id="app" hidden><nav><button id="add" class="primary">添加商品</button><button id="trash">回收站</button><button id="reload">刷新</button><button id="change">查看 / 修改密码</button><button id="exit">退出登录</button></nav><p id="count"></p><input id="search" placeholder="搜索店铺、商品或分组"><main id="list"></main></section>
+<section id="app" hidden><nav><button id="add" class="primary">添加商品</button><button id="trash">回收站</button><button id="reload">刷新</button><button id="sysOpen">系统管理</button><button id="exit">退出登录</button></nav><p id="count"></p><input id="search" placeholder="搜索店铺、商品或分组"><main id="list"></main></section>
 <dialog id="edit"><form id="save"><label>店铺<input id="shop" required maxlength=200></label><label>商品名称<input id="title" required maxlength=500></label><label>小红书商品网址<input type=url id="url" maxlength=8192 required></label><label>分组（逗号分隔）<input id="tags"></label><p id="err"></p><button class="primary">保存</button> <button type=button id="cancel">取消</button></form></dialog>
 <dialog id="quota"><h3>云端免费额度已用完，继续修改需要收费</h3><button id="stop">停止修改</button> <button id="pay">继续修改</button></dialog>
+<dialog id="cloudSystem"><h2>系统管理</h2><h3>云端商品备份</h3><p>导出商品、分组和回收站。仅限编辑页可见字段，不含采集历史和本机配置。</p><button id="exportCloud">下载商品 JSON</button><h3>系统配置</h3><button id="change">查看 / 修改密码</button><h3>付费设置</h3><a target="_blank" rel="noopener" href="https://supabase.com/dashboard/org/ypvsquqydbagpcesoqaf/billing">管理套餐与账单 ↗</a>　<a target="_blank" rel="noopener" href="https://supabase.com/dashboard/org/ypvsquqydbagpcesoqaf/usage">用量 ↗</a><p>须使用有账单权限的 Supabase 账号。</p><button id="sysClose">关闭</button></dialog>
 <script>
 const $=id=>document.getElementById(id),base='https://axstqiedsotbvvellxkz.supabase.co',apikey='sb_publishable_k4hUr44mgkYin2J4Z6VeyQ_j_LNL4lP';
 let token='',role='',rows=[],trash=false,current=null,allowed=false,busy=false;
@@ -56,4 +57,7 @@ async function write(x,data){
  finally{busy=false;render()}}
 $('save').onsubmit=e=>{e.preventDefault();let url=$('url').value.trim();if(!/^https:\/\/(?:xhslink\.com\/(?:m\/)?|(?:www\.)?xiaohongshu\.com\/goods-detail\/)[\w-]+\/?(?:[?#]\S*)?$/.test(url))return $('err').textContent='请输入小红书商品链接';write(current,{shop:$('shop').value.trim(),title:$('title').value.trim(),url,tags:$('tags').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean)})};
 $('add').onclick=()=>edit(null);$('cancel').onclick=()=>$('edit').close();$('exit').onclick=()=>location.replace('./');$('search').oninput=render;$('trash').onclick=()=>{trash=!trash;$('trash').textContent=trash?'返回列表':'回收站';render()};$('reload').onclick=()=>load().catch(e=>$('status').textContent=e.message)
+$('sysOpen').onclick=()=>$('cloudSystem').showModal();
+$('sysClose').onclick=()=>$('cloudSystem').close();
+$('exportCloud').onclick=async()=>{try{const result=await rpc('list');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exported:new Date(),products:result.rows},null,2)],{type:'application/json'}));a.download='products-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(e){alert(e.message)}};
 </script></html>
